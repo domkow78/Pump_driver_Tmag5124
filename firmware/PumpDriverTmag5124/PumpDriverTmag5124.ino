@@ -77,6 +77,7 @@ const unsigned long MIN_OFF_TIME_MS  = 1000UL;  // min. przerwa miedzy cyklami p
 const unsigned long SAMPLE_INTERVAL_MS = 20UL;  // okres probkowania petli glownej
 const unsigned long FAULT_BLINK_MS   = 250UL;   // okres mrugania diody FAULT
 const unsigned long OLED_UPDATE_MS   = 250UL;   // okres odswiezania wyswietlacza
+const unsigned long ADC_DEBUG_PRINT_MS = 500UL; // okres wypisywania surowego ADC na Serial
 
 // ---------------------------------------------------------------------
 // Typy stanow
@@ -108,6 +109,7 @@ unsigned long pumpOffSince = 0;
 unsigned long lastSampleTime = 0;
 unsigned long lastFaultBlink = 0;
 unsigned long lastOledUpdate = 0;
+unsigned long lastAdcDebugPrint = 0;
 bool faultLedOn = false;
 bool oledAvailable = false;
 
@@ -144,6 +146,7 @@ void loop() {
   int rawAdc = readSensorAveraged();
   SensorReading immediate = classifyReading(rawAdc);
   updateDebounce(immediate, now);
+  printAdcDebug(rawAdc, now);
 
   if (stableState == SENSOR_FAULT) {
     handleFault(now);
@@ -199,6 +202,18 @@ SensorReading classifyReading(int adcCode) {
     return MAGNET_ABSENT;
   }
   return SENSOR_FAULT; // zwarcie / nadmierny prad
+}
+
+void printAdcDebug(int rawAdc, unsigned long now) {
+  if (now - lastAdcDebugPrint < ADC_DEBUG_PRINT_MS) {
+    return;
+  }
+  lastAdcDebugPrint = now;
+
+  Serial.print(F("ADC (A3) = "));
+  Serial.print(rawAdc);
+  Serial.print(F(" -> "));
+  Serial.println(sensorStateName(classifyReading(rawAdc)));
 }
 
 void updateDebounce(SensorReading immediate, unsigned long now) {

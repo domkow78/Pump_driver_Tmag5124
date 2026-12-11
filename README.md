@@ -62,6 +62,13 @@ zanim zostanie zaakceptowany jako nowy stan czujnika.
 dokumentu `TMAG5124D1_X1_5V_rezystor_pomiarowy.md` i wymagają potwierdzenia
 pomiarem na prototypie przed wdrożeniem produkcyjnym.
 
+Do kalibracji na sprzęcie firmware wypisuje na Serial (9600 baud) surowy
+odczyt ADC z `A3` wraz z klasyfikacją, co 500 ms, np.:
+
+```
+ADC (A3) = 942 -> MAGNET_PRESENT (magnes obecny)
+```
+
 ## Wyświetlacz OLED
 
 Ekran (odświeżany co 250 ms) pokazuje:
