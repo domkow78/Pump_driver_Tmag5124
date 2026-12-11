@@ -8,7 +8,7 @@ high-side current sense).
 
 1. **IDLE** — pompka wyłączona, system czeka na wykrycie magnesu.
 2. Gdy czujnik wykryje magnes (stan `MAGNET_PRESENT`, po debouncingu) —
-   pompka włącza się na czas ustawiony potencjometrem (10–60 s).
+   pompka włącza się na czas ustawiony potencjometrem (10–120 s).
 3. Po upływie tego czasu pompka wyłącza się i czujnik jest sprawdzany
    ponownie:
    - jeśli magnes nadal obecny → nowy cykl (czas ponownie odczytany
@@ -27,7 +27,7 @@ Firmware znajduje się w [`firmware/PumpDriverTmag5124/PumpDriverTmag5124.ino`](
 - **TMAG5124D1** zasilany 5 V, rezystor pomiarowy po stronie wysokiej
   **R = 120 Ω** — dobór i wyprowadzenie progów opisane w
   [`TMAG5124D1_X1_5V_rezystor_pomiarowy.md`](TMAG5124D1_X1_5V_rezystor_pomiarowy.md).
-- **Potencjometr** 0–5 V ustawiający czas pracy pompki (10–60 s).
+- **Potencjometr** 0–5 V ustawiający czas pracy pompki (10–120 s).
 - **Przekaźnik** sterujący pompką, wejście sterujące aktywne HIGH.
 - **Wyświetlacz OLED SSD1306** 128×64, magistrala I2C, adres `0x3C`.
 - Opcjonalna dioda LED sygnalizująca stan `SENSOR_FAULT`.
@@ -66,9 +66,11 @@ pomiarem na prototypie przed wdrożeniem produkcyjnym.
 
 Ekran (odświeżany co 250 ms) pokazuje:
 
-- `Czujnik:` — bieżący stan (`MAGNET_PRESENT` / `MAGNET_ABSENT` / `SENSOR_FAULT`),
+- `Czujnik:` — krótka etykieta `ON` (magnes obecny) / `OFF` (magnes nieobecny) /
+  `FAULT`; pełne nazwy stanów (`MAGNET_PRESENT` / `MAGNET_ABSENT` /
+  `SENSOR_FAULT`) trafiają na Serial,
 - `Pompka:` — `ON (Xs)` z odliczaniem pozostałego czasu cyklu, albo `OFF`,
-- `Pot:` — aktualne ustawienie potencjometru przeliczone na sekundy (10–60 s).
+- `Pot:` — aktualne ustawienie potencjometru przeliczone na sekundy (10–120 s).
 
 Jeśli inicjalizacja wyświetlacza się nie powiedzie (zły adres I2C, brak
 połączenia), firmware kontynuuje pracę bez OLED i zgłasza błąd przez Serial.

@@ -11,7 +11,7 @@
  * Logika pracy:
  *   - IDLE: pompka wylaczona, system czeka na wykrycie magnesu.
  *   - Po wykryciu magnesu (stan MAGNET_PRESENT, po debouncingu): wlacz pompke na
- *     czas odczytany z potencjometru (10-60 s).
+ *     czas odczytany z potencjometru (10-120 s).
  *   - Po uplywie tego czasu wylacz pompke i sprawdz czujnik ponownie:
  *     jesli magnes nadal obecny -> nowy cykl (ponownie odczytany czas
  *     z potencjometru); jesli nie -> powrot do IDLE.
@@ -71,7 +71,7 @@ const uint8_t ADC_OVERSAMPLE_COUNT = 8;   // liczba probek usredniania ADC
 // Parametry czasowe
 // ---------------------------------------------------------------------
 const unsigned long PUMP_TIME_MIN_MS = 10000UL; // 10 s - min. czas z potencjometru
-const unsigned long PUMP_TIME_MAX_MS = 60000UL; // 60 s - maks. czas z potencjometru
+const unsigned long PUMP_TIME_MAX_MS = 120000UL; // 120 s - maks. czas z potencjometru
 const unsigned long DEBOUNCE_MS      = 150UL;   // czas stabilizacji odczytu czujnika
 const unsigned long MIN_OFF_TIME_MS  = 1000UL;  // min. przerwa miedzy cyklami pompki
 const unsigned long SAMPLE_INTERVAL_MS = 20UL;  // okres probkowania petli glownej
@@ -225,6 +225,15 @@ const __FlashStringHelper* sensorStateName(SensorReading state) {
   }
 }
 
+// Krotka etykieta na OLED (pelny opis z sensorStateName() nie miesci sie w linii)
+const __FlashStringHelper* sensorStateShortLabel(SensorReading state) {
+  switch (state) {
+    case MAGNET_PRESENT: return F("ON");
+    case MAGNET_ABSENT:  return F("OFF");
+    default:             return F("FAULT");
+  }
+}
+
 // ---------------------------------------------------------------------
 // Sterowanie pompka
 // ---------------------------------------------------------------------
@@ -271,7 +280,7 @@ void updateDisplay(unsigned long now) {
 
   display.setCursor(0, 0);
   display.print(F("Czujnik: "));
-  display.println(sensorStateName(stableState));
+  display.println(sensorStateShortLabel(stableState));
 
   display.setCursor(0, 16);
   display.print(F("Pompka:  "));
