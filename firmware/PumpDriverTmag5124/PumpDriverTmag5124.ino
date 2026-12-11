@@ -296,7 +296,7 @@ void updateDisplay(unsigned long now) {
   }
 
   display.setCursor(0, 32);
-  display.print(F("Pot:     "));
+  display.print(F("Czas:    "));
   display.print(potSeconds);
   display.println(F(" s"));
 
