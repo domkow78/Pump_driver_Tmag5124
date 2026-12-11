@@ -22,10 +22,12 @@ Firmware znajduje się w [`firmware/PumpDriverTmag5124/PumpDriverTmag5124.ino`](
 
 ## Sprzęt
 
-- **Arduino Nano** (ATmega328P, ADC 10-bit, zasilanie 5 V, referencja ADC =
-  domyślna AVCC = 5 V).
-- **TMAG5124D1** zasilany 5 V, rezystor pomiarowy po stronie wysokiej
-  **R = 120 Ω** — dobór i wyprowadzenie progów opisane w
+- **Arduino Nano** (ATmega328P, ADC 10-bit, referencja ADC = domyślna AVCC,
+  czyli ta sama szyna co zasilanie czujnika — nominalnie 5 V, w praktyce
+  przy zasilaniu z USB często niżej, np. ~4,7 V; firmware mierzy to w locie,
+  patrz niżej).
+- **TMAG5124D1** zasilany z tej samej szyny co Arduino, rezystor pomiarowy
+  po stronie wysokiej **R = 120 Ω** — dobór i wyprowadzenie progów opisane w
   [`TMAG5124D1_X1_5V_rezystor_pomiarowy.md`](TMAG5124D1_X1_5V_rezystor_pomiarowy.md).
 - **Potencjometr** 0–5 V ustawiający czas pracy pompki (10–120 s).
 - **Przekaźnik** sterujący pompką, wejście sterujące aktywne HIGH.
@@ -45,28 +47,35 @@ Firmware znajduje się w [`firmware/PumpDriverTmag5124/PumpDriverTmag5124.ino`](
 
 ## Klasyfikacja odczytu czujnika
 
-Napięcie na wejściu ADC (`A3`) wynika ze wzoru `V = VDD - I*R`, gdzie `I` to
-prąd pobierany przez TMAG5124D1. Dla ADC 10-bit, `VDD = 5 V`, `R = 120 Ω`:
+Napięcie na wejściu ADC (`A3`) wynika ze wzoru `V = VCC - I*R`, gdzie `I` to
+prąd pobierany przez TMAG5124D1, a `VCC` to **rzeczywiste** napięcie zasilania
+(nie zakładane na sztywno 5 V). Ponieważ przy zasilaniu z USB `VCC` bywa
+zauważalnie niższe od nominalnych 5 V (zmierzono np. 4,71 V), firmware mierzy
+`VCC` w locie co 2 s przez wewnętrzne źródło referencyjne 1,1 V
+(`readVccMv()`) i dopiero na tej podstawie przelicza kod ADC na prąd w mA.
+Dzięki temu progi klasyfikacji (w mA, wprost z dokumentacji TMAG5124D1)
+pozostają poprawne niezależnie od wahań napięcia USB:
 
 ```
-code > 996        -> SENSOR_FAULT   (obwód otwarty, I < ~1,1 mA)
-815 .. 996        -> MAGNET_PRESENT (magnes obecny,  B > BOP, I = 2..5 mA)
-485 .. 814        -> MAGNET_ABSENT  (magnes nieobecny, B < BRP, I = 12..17 mA)
-code < 485        -> SENSOR_FAULT   (zwarcie / nadmierny prąd, I > ~21,9 mA)
+I < 1,1 mA         -> SENSOR_FAULT   (obwód otwarty)
+1,1 .. 8,5 mA       -> MAGNET_PRESENT (magnes obecny,   B > BOP, typowo 2..5 mA)
+8,5 .. 21,9 mA      -> MAGNET_ABSENT  (magnes nieobecny, B < BRP, typowo 12..17 mA)
+I > 21,9 mA         -> SENSOR_FAULT   (zwarcie / nadmierny prąd)
 ```
 
-Odczyt jest uśredniany (8 próbek) i debouncowany (150 ms stabilnego stanu),
-zanim zostanie zaakceptowany jako nowy stan czujnika.
+Odczyt ADC jest uśredniany (8 próbek) i debouncowany (150 ms stabilnego
+stanu), zanim zostanie zaakceptowany jako nowy stan czujnika.
 
-**Uwaga:** powyższe progi zostały przeliczone analitycznie na podstawie
-dokumentu `TMAG5124D1_X1_5V_rezystor_pomiarowy.md` i wymagają potwierdzenia
-pomiarem na prototypie przed wdrożeniem produkcyjnym.
+**Uwaga:** powyższe progi prądowe pochodzą z dokumentu
+`TMAG5124D1_X1_5V_rezystor_pomiarowy.md` i wymagają potwierdzenia pomiarem
+na prototypie przed wdrożeniem produkcyjnym.
 
-Do kalibracji na sprzęcie firmware wypisuje na Serial (9600 baud) surowy
-odczyt ADC z `A3` wraz z klasyfikacją, co 500 ms, np.:
+Do kalibracji na sprzęcie firmware wypisuje na Serial (9600 baud) zmierzone
+VCC, surowy odczyt ADC z `A3`, przeliczony prąd i klasyfikację, co 500 ms,
+np.:
 
 ```
-ADC (A3) = 942 -> MAGNET_PRESENT (magnes obecny)
+VCC=4710mV ADC(A3)=629 I=15.12mA -> MAGNET_ABSENT (magnes nieobecny)
 ```
 
 ## Wyświetlacz OLED

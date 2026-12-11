@@ -1,12 +1,22 @@
 /*
  * Sterownik pompki wody wyzwalanej czujnikiem Halla TMAG5124D1.
- * Platforma: Arduino Nano (ATmega328P, ADC 10-bit, AVCC = VDD = 5 V).
+ * Platforma: Arduino Nano (ATmega328P, ADC 10-bit, AVCC = VDD czujnika;
+ * przy zasilaniu z USB realne VCC bywa nizsze niz nominalne 5 V, np. ~4,7 V).
  *
  * Uklad pomiaru pradu czujnika: rezystor pomiarowy R = 120 ohm po stronie
  * wysokiej (high-side), zgodnie z rekomendacja w
  * TMAG5124D1_X1_5V_rezystor_pomiarowy.md (sekcja 5). Napiecie na wezle
- * (VDD - I*R) podawane jest wprost na wejscie ADC A3, referencja ADC =
- * domyslna AVCC = 5 V = VDD czujnika. Potencjometr 0-5V podlaczony do A0.
+ * (VCC - I*R) podawane jest wprost na wejscie ADC A3, referencja ADC =
+ * domyslna AVCC = VCC czujnika (ta sama szyna zasilania). Potencjometr
+ * 0-5V podlaczony do A0.
+ *
+ * Poniewaz realne VCC przy zasilaniu z USB odbiega od nominalnych 5 V
+ * (zmierzono np. 4,71 V), klasyfikacja NIE opiera sie na sztywnych kodach
+ * ADC, tylko na przeliczonym pradzie w mA: VCC jest mierzone w locie przez
+ * wewnetrzne zrodlo referencyjne 1.1V (funkcja readVccMv()), a kod ADC
+ * jest konwertowany na napiecie i prad wzgledem tego zmierzonego VCC.
+ * Dzieki temu progi (w mA, wprost z dokumentacji TMAG5124D1) pozostaja
+ * poprawne niezaleznie od wahan zasilania USB.
  *
  * Logika pracy:
  *   - IDLE: pompka wylaczona, system czeka na wykrycie magnesu.
@@ -19,10 +29,10 @@
  *     wylacza pompke niezaleznie od aktualnego stanu, dopoki fault sie
  *     nie wyczysci.
  *
- * UWAGA: progi ADC ponizej zostaly przeliczone analitycznie na podstawie
- * dokumentu TMAG5124D1_X1_5V_rezystor_pomiarowy.md i WYMAGAJA potwierdzenia
- * na prototypie (patrz zastrzezenie w sekcji 5-6 tego dokumentu) zanim
- * uklad trafi do pracy produkcyjnej.
+ * UWAGA: progi pradowe (mA) ponizej pochodza z dokumentu
+ * TMAG5124D1_X1_5V_rezystor_pomiarowy.md i WYMAGAJA potwierdzenia na
+ * prototypie (patrz zastrzezenie w sekcji 5-6 tego dokumentu) zanim uklad
+ * trafi do pracy produkcyjnej.
  *
  * Wyswietlacz: OLED SSD1306 128x64, magistrala I2C (Nano: SDA=A4, SCL=A5,
  * adres 0x3C - typowy dla modulow 0.96"). Wymagane biblioteki (Library
@@ -52,20 +62,21 @@ const uint8_t SCREEN_I2C_ADDR  = 0x3C; // typowy adres modulow 0.96" SSD1306
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // ---------------------------------------------------------------------
-// Progi ADC (10-bit, VDD = ADC_REF = 5 V, R = 120 ohm)
-// Wyprowadzenie: code = round(1023 * (VDD - I*R) / VDD)
-//   I = 0 mA               -> code = 1023          (obwod otwarty / brak przeplywu)
-//   I = 1.1 mA  (prog FAULT open, wg dok. zrodlowego) -> code ~= 996
-//   I = 2..5 mA (magnes obecny, B > BOP)              -> code ~= 900..974
-//   I = 8.5 mA  (prog decyzyjny miedzy present/absent) -> code ~= 814
-//   I = 12..17 mA (brak magnesu, B < BRP)              -> code ~= 606..728
-//   I = 21.9 mA (prog FAULT short, wg dok. zrodlowego) -> code ~= 485
+// Progi pradowe [mA] (wprost z dokumentacji TMAG5124D1 / dok. zrodlowego)
+//   I < 1,1 mA              -> FAULT (obwod otwarty, praktycznie brak przeplywu)
+//   1,1 .. 8,5 mA           -> MAGNET_PRESENT (B > BOP, typowo 2..5 mA)
+//   8,5 .. 21,9 mA          -> MAGNET_ABSENT  (B < BRP, typowo 12..17 mA)
+//   I > 21,9 mA             -> FAULT (zwarcie / nadmierny prad)
+// Prad liczony na biezaco z: I = (VCC_mierzone - V_sense) / R, gdzie VCC
+// jest mierzone w locie (patrz readVccMv()), a nie zakladane na sztywno.
 // ---------------------------------------------------------------------
-const int ADC_FAULT_HIGH_THRESHOLD = 996; // code > ten prog -> FAULT (obwod otwarty)
-const int ADC_DECISION_THRESHOLD   = 814; // granica present/absent
-const int ADC_FAULT_LOW_THRESHOLD  = 485; // code < ten prog -> FAULT (zwarcie / nadmierny prad)
+const float R_SENSE_OHMS      = 120.0f; // rezystor pomiarowy high-side
+const float FAULT_OPEN_I_MA   = 1.1f;   // ponizej -> FAULT (obwod otwarty)
+const float DECISION_I_MA     = 8.5f;   // granica present/absent
+const float FAULT_SHORT_I_MA  = 21.9f;  // powyzej -> FAULT (zwarcie/nadmierny prad)
 
 const uint8_t ADC_OVERSAMPLE_COUNT = 8;   // liczba probek usredniania ADC
+const unsigned long VCC_MEASURE_MS = 2000UL; // jak czesto odswiezac pomiar VCC
 
 // ---------------------------------------------------------------------
 // Parametry czasowe
@@ -110,6 +121,8 @@ unsigned long lastSampleTime = 0;
 unsigned long lastFaultBlink = 0;
 unsigned long lastOledUpdate = 0;
 unsigned long lastAdcDebugPrint = 0;
+unsigned long lastVccMeasure = 0;
+long vccMv = 5000; // domyslna wartosc do czasu pierwszego pomiaru w setup()
 bool faultLedOn = false;
 bool oledAvailable = false;
 
@@ -123,7 +136,12 @@ void setup() {
 
   Serial.begin(9600);
   Serial.println(F("Pump_driver_Tmag5124 - start"));
-  Serial.println(F("Progi ADC: FAULT>996 | MAGNET_PRESENT 815-996 | MAGNET_ABSENT 485-814 | FAULT<485"));
+  Serial.println(F("Progi pradowe: FAULT<1.1mA | MAGNET_PRESENT 1.1-8.5mA | MAGNET_ABSENT 8.5-21.9mA | FAULT>21.9mA"));
+
+  vccMv = readVccMv();
+  lastVccMeasure = millis();
+  Serial.print(F("Zmierzone VCC [mV]: "));
+  Serial.println(vccMv);
 
   oledAvailable = display.begin(SSD1306_SWITCHCAPVCC, SCREEN_I2C_ADDR);
   if (!oledAvailable) {
@@ -143,8 +161,13 @@ void loop() {
   }
   lastSampleTime = now;
 
+  if (now - lastVccMeasure >= VCC_MEASURE_MS) {
+    lastVccMeasure = now;
+    vccMv = readVccMv();
+  }
+
   int rawAdc = readSensorAveraged();
-  SensorReading immediate = classifyReading(rawAdc);
+  SensorReading immediate = classifyReading(rawAdc, vccMv);
   updateDebounce(immediate, now);
   printAdcDebug(rawAdc, now);
 
@@ -191,17 +214,40 @@ int readSensorAveraged() {
   return (int)(sum / ADC_OVERSAMPLE_COUNT);
 }
 
-SensorReading classifyReading(int adcCode) {
-  if (adcCode > ADC_FAULT_HIGH_THRESHOLD) {
-    return SENSOR_FAULT; // obwod otwarty
+// Oblicza prad plynacy przez R_SENSE_OHMS na podstawie zmierzonego VCC
+// i surowego kodu ADC (ratiometrycznie, wzgledem tej samej szyny zasilania).
+float adcToCurrentMa(int adcCode, long vccMvValue) {
+  long vSenseMv = (long)adcCode * vccMvValue / 1023L;
+  return (float)(vccMvValue - vSenseMv) / R_SENSE_OHMS; // mV/ohm = mA
+}
+
+SensorReading classifyReading(int adcCode, long vccMvValue) {
+  float iMa = adcToCurrentMa(adcCode, vccMvValue);
+
+  if (iMa < FAULT_OPEN_I_MA) {
+    return SENSOR_FAULT; // obwod otwarty - zbyt maly prad
   }
-  if (adcCode > ADC_DECISION_THRESHOLD) {
+  if (iMa <= DECISION_I_MA) {
     return MAGNET_PRESENT;
   }
-  if (adcCode >= ADC_FAULT_LOW_THRESHOLD) {
+  if (iMa <= FAULT_SHORT_I_MA) {
     return MAGNET_ABSENT;
   }
   return SENSOR_FAULT; // zwarcie / nadmierny prad
+}
+
+// Pomiar realnego VCC [mV] przez wewnetrzne zrodlo referencyjne 1.1V
+// (standardowy trik na ATmega328P - nie wymaga dzielnika ani zewn. referencji).
+long readVccMv() {
+  ADMUX = _BV(REFS0) | _BV(MUX3) | _BV(MUX2) | _BV(MUX1); // AVcc ref, wejscie = 1.1V bandgap
+  delay(2); // czas ustabilizowania sie referencji
+  ADCSRA |= _BV(ADSC);
+  while (bit_is_set(ADCSRA, ADSC)) {}
+  uint8_t low = ADCL;
+  uint8_t high = ADCH;
+  long result = (high << 8) | low;
+  result = 1125300L / result; // 1.1V * 1023 * 1000, skalibrowane na mV
+  return result;
 }
 
 void printAdcDebug(int rawAdc, unsigned long now) {
@@ -210,10 +256,16 @@ void printAdcDebug(int rawAdc, unsigned long now) {
   }
   lastAdcDebugPrint = now;
 
-  Serial.print(F("ADC (A3) = "));
+  float iMa = adcToCurrentMa(rawAdc, vccMv);
+
+  Serial.print(F("VCC="));
+  Serial.print(vccMv);
+  Serial.print(F("mV ADC(A3)="));
   Serial.print(rawAdc);
-  Serial.print(F(" -> "));
-  Serial.println(sensorStateName(classifyReading(rawAdc)));
+  Serial.print(F(" I="));
+  Serial.print(iMa, 2);
+  Serial.print(F("mA -> "));
+  Serial.println(sensorStateName(classifyReading(rawAdc, vccMv)));
 }
 
 void updateDebounce(SensorReading immediate, unsigned long now) {
