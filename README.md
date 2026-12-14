@@ -57,10 +57,10 @@ Dzięki temu progi klasyfikacji (w mA, wprost z dokumentacji TMAG5124D1)
 pozostają poprawne niezależnie od wahań napięcia USB:
 
 ```
-I < 1,1 mA         -> SENSOR_FAULT   (obwód otwarty)
-1,1 .. 8,5 mA       -> MAGNET_PRESENT (magnes obecny,   B > BOP, typowo 2..5 mA)
-8,5 .. 21,9 mA      -> MAGNET_ABSENT  (magnes nieobecny, B < BRP, typowo 12..17 mA)
-I > 21,9 mA         -> SENSOR_FAULT   (zwarcie / nadmierny prąd)
+I < 1,1 mA     -> SENSOR_FAULT   (obwód otwarty)
+1,1 .. 8,5 mA   -> MAGNET_PRESENT (magnes obecny,    B > BOP, typowo 2..5 mA)
+8,5 .. 21,9 mA  -> MAGNET_ABSENT  (magnes nieobecny, B < BRP, typowo 12..17 mA)
+I > 21,9 mA     -> SENSOR_FAULT   (zwarcie / nadmierny prąd)
 ```
 
 Odczyt ADC jest uśredniany (8 próbek) i debouncowany (150 ms stabilnego
@@ -108,3 +108,10 @@ wybierz płytkę **Arduino Nano** i odpowiedni port, doinstaluj powyższe
 biblioteki, skompiluj i wgraj. Diagnostyka stanów i czasów cyklu jest
 wypisywana na Serial (9600 baud) — przydatna do kalibracji progów na
 docelowym sprzęcie.
+
+**Jeśli wgrywanie kończy się błędem** `avrdude: stk500_recv(): programmer
+is not responding` — typowe dla klonów Nano (m.in. część płytek DFRobot) z
+chipem CH340 zamiast oryginalnego FTDI: w Arduino IDE przejdź do
+**Tools → Processor** i wybierz **"ATmega328P (Old Bootloader)"** zamiast
+domyślnego "ATmega328P". Wiele takich klonów ma fabrycznie starszy
+bootloader (57600 baud) zamiast nowszego Optiboot (115200 baud).
