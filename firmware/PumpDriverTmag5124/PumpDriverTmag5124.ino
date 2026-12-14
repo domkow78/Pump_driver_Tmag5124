@@ -371,10 +371,13 @@ void updateDisplay(unsigned long now) {
   display.println(F(" s"));
 
   float vSenseVolts = ((long)lastRawAdc * vccMv / 1023L) / 1000.0f;
+  float iMa = adcToCurrentMa(lastRawAdc, vccMv);
   display.setCursor(0, 48);
-  display.print(F("U_ADC:   "));
+  display.print(F("U:"));
   display.print(vSenseVolts, 2);
-  display.println(F("V"));
+  display.print(F("V I:"));
+  display.print(iMa, 1);
+  display.println(F("mA"));
 
   display.display();
 }
