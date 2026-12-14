@@ -373,9 +373,8 @@ void updateDisplay(unsigned long now) {
   float vSenseVolts = ((long)lastRawAdc * vccMv / 1023L) / 1000.0f;
   float iMa = adcToCurrentMa(lastRawAdc, vccMv);
   display.setCursor(0, 48);
-  display.print(F("U:"));
   display.print(vSenseVolts, 2);
-  display.print(F("V I:"));
+  display.print(F("V / "));
   display.print(iMa, 1);
   display.println(F("mA"));
 

@@ -87,7 +87,7 @@ Ekran (odświeżany co 250 ms) pokazuje:
   `SENSOR_FAULT`) trafiają na Serial,
 - `Pompka:` — `ON (Xs)` z odliczaniem pozostałego czasu cyklu, albo `OFF`,
 - `Czas:` — aktualne ustawienie potencjometru przeliczone na sekundy (10–120 s),
-- `U:...V I:...mA` — napięcie na pinie zasilania czujnika (`A3`, węzeł
+- `...V / ...mA` — napięcie na pinie zasilania czujnika (`A3`, węzeł
   między rezystorem R a TMAG5124D1) oraz przeliczony na jego podstawie
   prąd czujnika — diagnostyka na szybko, bez konieczności podłączania
   multimetru.
