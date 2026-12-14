@@ -86,7 +86,10 @@ Ekran (odświeżany co 250 ms) pokazuje:
   `FAULT`; pełne nazwy stanów (`MAGNET_PRESENT` / `MAGNET_ABSENT` /
   `SENSOR_FAULT`) trafiają na Serial,
 - `Pompka:` — `ON (Xs)` z odliczaniem pozostałego czasu cyklu, albo `OFF`,
-- `Czas:` — aktualne ustawienie potencjometru przeliczone na sekundy (10–120 s).
+- `Czas:` — aktualne ustawienie potencjometru przeliczone na sekundy (10–120 s),
+- `U_ADC:` — napięcie na wejściu ADC z czujnika (`A3`), przeliczone ze
+  zmierzonego VCC i ostatniego surowego odczytu — diagnostyka na szybko,
+  bez konieczności podłączania multimetru.
 
 Jeśli inicjalizacja wyświetlacza się nie powiedzie (zły adres I2C, brak
 połączenia), firmware kontynuuje pracę bez OLED i zgłasza błąd przez Serial.

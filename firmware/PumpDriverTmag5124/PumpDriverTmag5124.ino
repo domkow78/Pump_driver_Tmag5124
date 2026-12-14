@@ -123,6 +123,7 @@ unsigned long lastOledUpdate = 0;
 unsigned long lastAdcDebugPrint = 0;
 unsigned long lastVccMeasure = 0;
 long vccMv = 5000; // domyslna wartosc do czasu pierwszego pomiaru w setup()
+int lastRawAdc = 0; // ostatni surowy odczyt ADC z czujnika (do OLED)
 bool faultLedOn = false;
 bool oledAvailable = false;
 
@@ -167,6 +168,7 @@ void loop() {
   }
 
   int rawAdc = readSensorAveraged();
+  lastRawAdc = rawAdc;
   SensorReading immediate = classifyReading(rawAdc, vccMv);
   updateDebounce(immediate, now);
   printAdcDebug(rawAdc, now);
@@ -327,7 +329,8 @@ void stopPumpCycle(unsigned long now) {
 }
 
 // ---------------------------------------------------------------------
-// Wyswietlacz OLED - wskazanie czujnika, stan pompki, wartosc pota w [s]
+// Wyswietlacz OLED - wskazanie czujnika, stan pompki, wartosc pota w [s],
+// napiecie ADC z czujnika [V] (diagnostyka)
 // ---------------------------------------------------------------------
 void updateDisplay(unsigned long now) {
   if (!oledAvailable) {
@@ -366,6 +369,12 @@ void updateDisplay(unsigned long now) {
   display.print(F("Czas:    "));
   display.print(potSeconds);
   display.println(F(" s"));
+
+  float vSenseVolts = ((long)lastRawAdc * vccMv / 1023L) / 1000.0f;
+  display.setCursor(0, 48);
+  display.print(F("U_ADC:   "));
+  display.print(vSenseVolts, 2);
+  display.println(F("V"));
 
   display.display();
 }
